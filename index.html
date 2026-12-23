@@ -1,0 +1,702 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ruta IA - Movilidad Segura Quito</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--card:#273549;--text:#f8fafc;--muted:#94a3b8;--blue:#38bdf8;--green:#22c55e;--amber:#f59e0b;--red:#ef4444;--border:#334155}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Arial,sans-serif}
+body{display:flex;height:100vh;overflow:hidden;background:var(--bg);color:var(--text)}
+.sidebar{width:440px;min-width:340px;background:var(--panel);overflow-y:auto;border-right:1px solid var(--border)}
+header{padding:20px;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:23px}
+header p{font-size:11px;color:var(--muted);margin-top:5px}
+.clock{text-align:right;font-size:13px;color:var(--blue)}
+.section{padding:17px 19px;border-bottom:1px solid var(--border)}
+.section-title{font-size:12px;color:var(--muted);text-transform:uppercase;margin-bottom:13px;letter-spacing:.6px}
+.status{padding:11px;background:#123524;color:#86efac;border-radius:8px;font-size:12px;margin-bottom:12px}
+.location{background:var(--bg);border:1px solid var(--border);padding:11px;border-radius:8px;font-size:12px;line-height:1.65;margin-bottom:12px;overflow-wrap:anywhere}
+.field{margin-bottom:12px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+input{width:100%;background:var(--bg);color:#fff;border:1px solid var(--border);padding:12px;border-radius:8px;font-size:13px;outline:none}
+input:focus{border-color:var(--blue)}
+button{cursor:pointer;border:0;border-radius:8px;padding:12px;font-weight:700;font-size:12px}
+button:disabled{opacity:.6;cursor:wait}
+.btn-gps{background:var(--green);color:#052e16;width:100%;margin-bottom:10px}
+.btn-primary{background:var(--blue);color:#082f49;width:100%}
+.btn-google{background:#16a34a;color:#fff;width:100%;margin-top:10px}
+.btn-secondary{background:var(--card);color:#fff;border:1px solid var(--border)}
+.btn-pick{background:var(--card);color:#fde68a;border:1px solid var(--amber);width:100%;margin-bottom:12px}
+.btn-pick.active{background:#b45309;color:#fff;border-color:#fbbf24}
+.message{font-size:12px;color:var(--blue);margin-top:12px;line-height:1.5}
+.route-card{background:var(--card);border:1px solid var(--border);padding:13px;border-radius:10px;margin-bottom:12px}
+.route-card h4{font-size:14px;margin-bottom:8px}
+.route-meta{font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.7}
+.coordinates{background:var(--bg);padding:10px;border-radius:7px;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+.transit-box{background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:12px;font-size:12px;line-height:1.65}
+.transit-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.transit-row:last-of-type{border-bottom:0;padding-bottom:0}
+.badge{padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.badge-on{background:#14532d;color:#86efac}
+.badge-off{background:#450a0a;color:#fca5a5}
+.transit-note{margin-top:10px;font-size:11px;color:var(--muted)}
+.streets-list{margin-top:8px;padding-left:16px;font-size:11px;color:#cbd5e1;line-height:1.6}
+.notice{background:#422006;color:#fde68a;padding:11px;border-radius:8px;font-size:11px;line-height:1.6}
+.emergency{width:100%;background:#b91c1c;color:#fff;margin-top:10px}
+
+/* Contactos de emergencia */
+.contactos{display:flex;flex-direction:column;gap:7px}
+.contacto{display:flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:6px}
+.contacto .idx{width:18px;flex:none;text-align:center;font-size:11px;color:var(--muted)}
+.contacto input{background:transparent;border:0;padding:6px;font-size:12px;min-width:0}
+.contacto input.nombre{flex:1}
+.contacto input.tel{width:118px;flex:none;border-left:1px solid var(--border);border-radius:0}
+.btn-wa{background:#16a34a;color:#fff;padding:9px 11px;font-size:14px;flex:none;border-radius:8px}
+.btn-wa:disabled{opacity:.35}
+.sos-big{background:#dc2626;color:#fff;width:100%;font-size:14px;padding:15px;margin-top:11px;letter-spacing:.3px}
+.sos-note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.55}
+.sos-fallbacks{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.sos-fallbacks a{background:#14532d;color:#bbf7d0;padding:10px;border-radius:7px;font-size:12px;text-decoration:none;text-align:center;font-weight:700}
+.sos-fallbacks a.sms{background:var(--card);color:#fde68a}
+
+#map{flex:1;height:100%;background:#1e293b}
+#map.picking-cursor,#map.picking-cursor .leaflet-container{cursor:crosshair!important}
+.map-label{position:absolute;z-index:500;right:15px;top:15px;background:#0f172add;padding:10px;border-radius:8px;font-size:11px;pointer-events:none}
+@media(max-width:800px){body{height:auto;min-height:100vh;overflow:auto;flex-direction:column}.sidebar{width:100%;min-width:0;overflow:visible}#map{height:400px;flex:none}}
+</style>
+</head>
+
+<body>
+<aside class="sidebar">
+
+<header>
+  <div><h1>🛡️ Ruta IA</h1><p>Movilidad inteligente · Quito Ecuador</p></div>
+  <div class="clock"><div id="clock">--:--:--</div><div>EN VIVO</div></div>
+</header>
+
+<section class="section">
+  <div class="section-title">Mi ubicación actual</div>
+  <div id="gpsStatus" class="status">GPS desactivado</div>
+  <div id="currentAddress" class="location">Activa el GPS para conocer tu ubicación.</div>
+  <button class="btn-gps" onclick="activarGPS()">📍 ACTIVAR GPS EN TIEMPO REAL</button>
+  <button class="btn-secondary" style="width:100%" onclick="detenerGPS()">DETENER SEGUIMIENTO GPS</button>
+</section>
+
+<section class="section">
+  <div class="section-title">Contactos de emergencia · WhatsApp</div>
+  <div class="field">
+    <label for="miNombre">Tu nombre (para firmar el mensaje)</label>
+    <input id="miNombre" placeholder="Ej: María Andrade" oninput="guardarPerfil()">
+  </div>
+  <div id="contactos" class="contactos"></div>
+  <button class="sos-big" onclick="enviarSOSATodos()">🚨 ENVIAR SOS CON MI UBICACIÓN</button>
+  <div id="sosEstado" class="sos-note">
+    Escribe hasta 5 números con código de país, sin + ni espacios (ej: 593987654321).
+    Se abre WhatsApp con el mensaje y tu ubicación listos: solo pulsas enviar.
+  </div>
+  <div id="sosFallbacks" class="sos-fallbacks"></div>
+</section>
+
+<section class="section">
+  <div class="section-title">Planificador de transporte</div>
+  <div class="field"><label>Origen</label><input id="origin" placeholder="Activa GPS o escribe una dirección"></div>
+  <div class="field"><label>Destino (escribe o elige con puntero en el mapa)</label><input id="destination" placeholder="Escribe un lugar o haz clic en el mapa"></div>
+  <button id="pickButton" class="btn-pick" onclick="alternarSeleccionMapa()">🎯 ELEGIR DESTINO EN EL MAPA (PUNTERO)</button>
+  <button id="manualButton" class="btn-primary" onclick="buscarDestino()">🔎 BUSCAR DESTINO Y COORDENADAS</button>
+  <button class="btn-google" onclick="abrirGoogleMaps()">📍 ABRIR RUTA EN GOOGLE MAPS</button>
+  <div id="message" class="message">Mapa listo. Escribe un destino o activa el puntero en el mapa.</div>
+</section>
+
+<section class="section">
+  <div class="section-title">Recomendación</div>
+  <div id="busRecommendation" class="location">Selecciona o busca un destino para evaluar qué hacer según la hora, el transporte y las calles.</div>
+</section>
+
+<section class="section">
+  <div class="section-title">Estado del transporte público y Metro</div>
+  <div id="transitStatus" class="transit-box">Calculando estado según la hora local...</div>
+</section>
+
+<section class="section">
+  <div class="section-title">Información de ubicaciones</div>
+  <div id="results">Todavía no has buscado o marcado un destino.</div>
+</section>
+
+<section class="section">
+  <div class="section-title">Información de seguridad</div>
+  <div class="notice">Ruta IA usa OpenStreetMap y OSRM para calles y distancias reales. La disponibilidad de Metro y corredores se evalúa por horario oficial de referencia de Quito; confirma desvíos o cierres en canales oficiales.</div>
+  <button class="emergency" onclick="window.location.href='tel:911'">☎ EMERGENCIAS 911</button>
+</section>
+
+</aside>
+
+<div style="flex:1;position:relative">
+  <div id="mapLabel" class="map-label">📍 Mapa de ubicaciones · Quito</div>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+let map = null;
+let userMarker = null;
+let destMarker = null;
+let stopMarker = null;
+let streetLine = null;
+
+const CORREDORES_REFERENCIA = [
+  { nombre:"Estación El Labrador (Metro / Corredor Norte)", lat:-0.1569, lng:-78.4847, troncal:"Metro L1 / Corredor Central Norte" },
+  { nombre:"Estación La Carolina / Iñaquito (Metro)", lat:-0.1782, lng:-78.4852, troncal:"Metro L1 (Av. NN.UU. / Amazonas)" },
+  { nombre:"Playón de la Marín / Centro Histórico", lat:-0.2202, lng:-78.5048, troncal:"Trolebús / Ecovía" },
+  { nombre:"Estación El Recreo (Metro / Trolebús)", lat:-0.2517, lng:-78.5223, troncal:"Metro L1 / Trolebús" },
+  { nombre:"Terminal Quitumbe (Metro / Corredor Sur)", lat:-0.3127, lng:-78.5508, troncal:"Metro L1 / Alimentadores Sur" },
+  { nombre:"Terminal Río Coca (Ecovía)", lat:-0.1634, lng:-78.4845, troncal:"Ecovía (Av. 6 de Diciembre / Río Coca)" }
+];
+
+if (typeof L !== "undefined") {
+  map = L.map("map").setView([-0.2295,-78.5243],13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ maxZoom:19, attribution:"&copy; OpenStreetMap" }).addTo(map);
+  map.on("click", async function(e) {
+    if (!pickingDestination) return;
+    await fijarDestinoDesdeMapa(e.latlng.lat, e.latlng.lng);
+    alternarSeleccionMapa(false);
+  });
+} else {
+  mostrarMensaje("No se pudo cargar el mapa. Comprueba tu conexión a internet.");
+}
+
+let gpsWatch = null;
+let currentPosition = null;
+let destinationPosition = null;
+let pickingDestination = false;
+let lastStreetRoute = null;
+let lastAddrPos = null;
+let lastAddrTime = 0;
+
+/* ================= CONTACTOS DE EMERGENCIA ================= */
+const TOTAL_CONTACTOS = 5;
+let contactos = [];
+let perfil = { nombre: "" };
+
+function cargarContactos() {
+  try { contactos = JSON.parse(localStorage.getItem("rutaia.contactos") || "[]"); } catch { contactos = []; }
+  while (contactos.length < TOTAL_CONTACTOS) contactos.push({ nombre:"", tel:"" });
+  contactos = contactos.slice(0, TOTAL_CONTACTOS);
+
+  try { perfil = JSON.parse(localStorage.getItem("rutaia.perfil") || '{"nombre":""}'); } catch { perfil = { nombre:"" }; }
+  document.getElementById("miNombre").value = perfil.nombre || "";
+
+  pintarContactos();
+}
+
+function guardarPerfil() {
+  perfil.nombre = document.getElementById("miNombre").value.trim();
+  localStorage.setItem("rutaia.perfil", JSON.stringify(perfil));
+}
+
+/* CORRECCIÓN: guardar sin reconstruir los campos */
+function guardarContactos() {
+  localStorage.setItem("rutaia.contactos", JSON.stringify(contactos));
+}
+
+function pintarContactos() {
+  const cont = document.getElementById("contactos");
+  cont.innerHTML = "";
+
+  contactos.forEach((c, i) => {
+    const fila = document.createElement("div");
+    fila.className = "contacto";
+
+    const idx = document.createElement("div");
+    idx.className = "idx";
+    idx.textContent = i + 1;
+
+    const nombre = document.createElement("input");
+    nombre.className = "nombre";
+    nombre.placeholder = "Nombre";
+    nombre.value = c.nombre;
+    nombre.oninput = () => {
+      contactos[i].nombre = nombre.value;
+      guardarContactos();
+    };
+
+    const tel = document.createElement("input");
+    tel.className = "tel";
+    tel.placeholder = "593987654321";
+    tel.inputMode = "tel";
+    tel.value = c.tel;
+    tel.oninput = () => {
+      contactos[i].tel = tel.value;
+      guardarContactos();
+      wa.disabled = !telValido(tel.value);
+    };
+
+    const wa = document.createElement("button");
+    wa.className = "btn-wa";
+    wa.type = "button";
+    wa.title = "Enviar SOS por WhatsApp a este contacto";
+    wa.innerHTML = "🟢";
+    wa.disabled = !telValido(c.tel);
+    wa.onclick = () => enviarSOS(i);
+
+    fila.append(idx, nombre, tel, wa);
+    cont.appendChild(fila);
+  });
+}
+
+function normalizarTel(t) {
+  let d = String(t || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("593")) return d;
+  if (d.startsWith("0")) return "593" + d.slice(1);
+  if (d.length === 9 && d.startsWith("9")) return "593" + d;
+  if (d.length === 8) return "593" + d;
+  return d;
+}
+
+function telValido(t) {
+  const n = normalizarTel(t);
+  return n.length >= 11 && n.length <= 13;
+}
+
+async function ubicacionParaSOS() {
+  if (currentPosition) {
+    return {
+      lat: currentPosition.lat,
+      lng: currentPosition.lng,
+      prec: Math.round(currentPosition.accuracy || 0),
+      aprox: false,
+      ref: document.getElementById("currentAddress").textContent.slice(0, 120)
+    };
+  }
+  const c = map.getCenter();
+  let ref = "Ubicación aproximada por mapa (GPS inactivo)";
+  try {
+    const params = new URLSearchParams({ format:"jsonv2", lat:c.lat, lon:c.lng, "accept-language":"es", zoom:"17" });
+    const r = await fetch("https://nominatim.openstreetmap.org/reverse?" + params);
+    if (r.ok) {
+      const d = await r.json();
+      if (d.display_name) ref = d.display_name.slice(0, 120);
+    }
+  } catch {}
+  return { lat:c.lat, lng:c.lng, prec:0, aprox:true, ref };
+}
+
+function construirMensajeSOS(contacto, u) {
+  const firma = perfil.nombre ? perfil.nombre : "un usuario de Ruta IA";
+  const hora = new Date().toLocaleString("es-EC", { dateStyle:"medium", timeStyle:"short" });
+  return [
+    "🚨 *EMERGENCIA — Ruta IA*",
+    "",
+    `Hola${contacto.nombre ? " " + contacto.nombre : ""}, soy ${firma}.`,
+    "Estoy en una situación de emergencia en Quito y comparto mi ubicación actual:",
+    "",
+    `📍 https://www.google.com/maps?q=${u.lat.toFixed(6)},${u.lng.toFixed(6)}`,
+    `🕒 ${hora}`,
+    u.aprox ? "⚠️ Ubicación aproximada: el GPS está inactivo." : `🎯 Precisión del GPS: ±${u.prec} m`,
+    `🗺️ Referencia: ${u.ref}`,
+    "",
+    "Por favor escríbeme o llámame. Si no respondo, avisa al ECU 911."
+  ].join("\n");
+}
+
+async function enviarSOS(indice) {
+  const c = contactos[indice];
+  if (!c || !telValido(c.tel)) return mostrarMensaje("Ese contacto no tiene un número válido.");
+
+  const u = await ubicacionParaSOS();
+  const texto = construirMensajeSOS(c, u);
+  const url = `https://wa.me/${normalizarTel(c.tel)}?text=${encodeURIComponent(texto)}`;
+  window.open(url, "_blank", "noopener");
+  mostrarMensaje(`WhatsApp abierto para ${c.nombre || "el contacto " + (indice + 1)}. Pulsa enviar.`);
+}
+
+async function enviarSOSATodos() {
+  const validos = contactos
+    .map((c, i) => ({ ...c, i }))
+    .filter(c => telValido(c.tel));
+
+  if (!validos.length) {
+    return mostrarMensaje("Guarda al menos un número con código de país (ej: 593987654321).");
+  }
+
+  const u = await ubicacionParaSOS();
+  const fallbacks = document.getElementById("sosFallbacks");
+  fallbacks.innerHTML = "";
+
+  document.getElementById("sosEstado").textContent = u.aprox
+    ? "GPS inactivo: se enviará el centro del mapa como ubicación aproximada."
+    : `Ubicación GPS adjunta (±${u.prec} m). Abriendo ${validos.length} chat(s)…`;
+
+  validos.forEach((c, orden) => {
+    setTimeout(() => {
+      const texto = construirMensajeSOS(c, u);
+      const url = `https://wa.me/${normalizarTel(c.tel)}?text=${encodeURIComponent(texto)}`;
+      const win = window.open(url, "_blank", "noopener");
+      if (!win) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = `🟢 Reintentar envío a ${c.nombre || "contacto " + (c.i + 1)}`;
+        fallbacks.appendChild(a);
+      }
+    }, orden * 850);
+  });
+
+  setTimeout(() => {
+    const sms = document.createElement("a");
+    sms.className = "sms";
+    sms.href = `sms:${normalizarTel(validos[0].tel)}?&body=${encodeURIComponent(construirMensajeSOS(validos[0], u))}`;
+    sms.textContent = "💬 Enviar también por SMS (sin internet)";
+    fallbacks.appendChild(sms);
+  }, validos.length * 850 + 400);
+}
+
+/* ================= HORA Y TRANSPORTE ================= */
+function obtenerHoraQuito(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("es-EC",{timeZone:"America/Guayaquil",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(now);
+  const hour = Number(parts.find(p => p.type === "hour")?.value ?? now.getHours());
+  const minute = Number(parts.find(p => p.type === "minute")?.value ?? now.getMinutes());
+  const weekday = (parts.find(p => p.type === "weekday")?.value || "").toLowerCase();
+  return { hour, minute, mins:hour*60+minute, isSaturday:weekday.startsWith("sáb")||weekday.startsWith("sab"), isSunday:weekday.startsWith("dom") };
+}
+
+function evaluarOperacion(now = new Date()) {
+  const { hour, minute, mins, isSaturday, isSunday } = obtenerHoraQuito(now);
+  const metroStart = (isSaturday || isSunday) ? 7*60 : 5*60+30;
+  const metroEnd = isSunday ? 22*60 : 23*60;
+  return { hour, minute, metroOpen:mins >= metroStart && mins <= metroEnd, busOpen:mins >= 5*60 && mins <= 22*60+30, metroStart, metroEnd };
+}
+
+function actualizarReloj() {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString("es-EC");
+  actualizarEstadoTransporte();
+  if (destinationPosition) actualizarRecomendacion();
+}
+setInterval(actualizarReloj, 1000);
+
+function actualizarEstadoTransporte() {
+  const { hour, minute, metroOpen, busOpen, metroStart, metroEnd } = evaluarOperacion();
+  const fmt = t => `${String(Math.floor(t/60)).padStart(2,"0")}:${String(t%60).padStart(2,"0")}`;
+  document.getElementById("transitStatus").innerHTML = `
+    <div class="transit-row">
+      <div><strong>🚇 Metro de Quito</strong><br><span style="color:var(--muted)">Hoy: ${fmt(metroStart)} - ${fmt(metroEnd)}</span></div>
+      <span class="badge ${metroOpen ? "badge-on" : "badge-off"}">${metroOpen ? "HABILITADO" : "NO HABILITADO"}</span>
+    </div>
+    <div class="transit-row">
+      <div><strong>🚌 Buses / Corredores</strong><br><span style="color:var(--muted)">Referencia: 05:00 - 22:30</span></div>
+      <span class="badge ${busOpen ? "badge-on" : "badge-off"}">${busOpen ? "HABILITADO" : "NOCTURNO / LIMITADO"}</span>
+    </div>
+    <div class="transit-note">Hora Quito: ${String(hour).padStart(2,"0")}:${String(minute).padStart(2,"0")}. Estimación por horario oficial de referencia.</div>`;
+}
+
+/* ================= RECOMENDACIÓN ================= */
+function paradaMasCercana(lat, lng) {
+  let best = CORREDORES_REFERENCIA[0], bestDist = Infinity;
+  for (const c of CORREDORES_REFERENCIA) {
+    const d = distanciaKm(lat, lng, c.lat, c.lng);
+    if (d < bestDist) { bestDist = d; best = c; }
+  }
+  return { ...best, distKm: bestDist };
+}
+
+async function calcularRutaCalles(fromLat, fromLng, toLat, toLng) {
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&steps=true`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const route = (await res.json()).routes?.[0];
+    if (!route) return null;
+    const calles = [];
+    for (const leg of (route.legs || [])) for (const step of (leg.steps || [])) {
+      const name = (step.name || "").trim();
+      if (name && !calles.includes(name)) calles.push(name);
+    }
+    return { km:route.distance/1000, min:Math.round(route.duration/60), calles:calles.slice(0,7),
+      coords:route.geometry.coordinates.map(([lng,lat]) => [lat,lng]) };
+  } catch { return null; }
+}
+
+function zonaDestino(lat, lng) {
+  if (lat > -0.175) return { zona:"Norte", troncal:"Corredor Central Norte / Ecovía" };
+  if (lat < -0.265) return { zona:"Sur", troncal:"Trolebús / Alimentadores Sur" };
+  if (lng > -78.46) return { zona:"Valles", troncal:"Bus interparroquial con transbordo a Ecovía/Metro" };
+  return { zona:"Centro / Eje Central", troncal:"Trolebús o Metro L1" };
+}
+
+function actualizarRecomendacion() {
+  const box = document.getElementById("busRecommendation");
+  if (!destinationPosition) { box.textContent = "Selecciona o busca un destino para evaluar qué hacer según la hora, el transporte y las calles."; return; }
+
+  const { lat, lng, address } = destinationPosition;
+  const { metroOpen, busOpen } = evaluarOperacion();
+  const zonaInfo = zonaDestino(lat, lng);
+  const paradaDest = paradaMasCercana(lat, lng);
+  const origLat = currentPosition ? currentPosition.lat : -0.2295;
+  const origLng = currentPosition ? currentPosition.lng : -78.5243;
+  const kmDirecto = lastStreetRoute ? lastStreetRoute.km : distanciaKm(origLat, origLng, lat, lng);
+
+  const callesHtml = lastStreetRoute?.calles?.length
+    ? `<ul class="streets-list">${lastStreetRoute.calles.map(c => `<li>${escapar(c)}</li>`).join("")}</ul>`
+    : `<div style="color:var(--muted);font-size:11px;margin-top:6px">Calles de referencia: calcula o activa GPS para detallar tramo vial.</div>`;
+
+  if (!busOpen && !metroOpen) {
+    box.innerHTML = `<b>⚠️ Fuera de horario comercial de buses y Metro:</b><br>
+      A esta hora no conviene esperar en parada. Usa <b>taxi ejecutivo o aplicación autorizada</b> hacia <b>${escapar(address)}</b>.<br><br>
+      <b>Recorrido vial aproximado:</b> ${kmDirecto.toFixed(2)} km (${escapar(zonaInfo.zona)}).${callesHtml}`;
+    return;
+  }
+
+  const tramoMetro = metroOpen
+    ? `Toma el <b>Metro de Quito</b> desde <b>${escapar(paradaMasCercana(origLat,origLng).nombre)}</b> hacia <b>${escapar(paradaDest.nombre)}</b>.`
+    : `Como el Metro no está habilitado, usa <b>${escapar(zonaInfo.troncal)}</b>.`;
+
+  const bajadaFinal = paradaDest.distKm > 0.6
+    ? `Bájate en <b>${escapar(paradaDest.nombre)}</b> y recorre <b>${paradaDest.distKm.toFixed(2)} km</b> (alimentador o taxi corto).`
+    : `Bájate en <b>${escapar(paradaDest.nombre)}</b> (a ~${(paradaDest.distKm*1000).toFixed(0)} m caminando).`;
+
+  box.innerHTML = `<b>Plan sugerido (${escapar(zonaInfo.zona)}):</b><br>
+    1. Acércate a <b>${escapar(paradaMasCercana(origLat,origLng).nombre)}</b> (alimentador o bus local).<br>
+    2. ${tramoMetro}<br>
+    3. ${bajadaFinal}<br><br>
+    <b>Distancia vial estimada:</b> ${kmDirecto.toFixed(2)} km${callesHtml}`;
+}
+
+/* ================= MAPA / DESTINO ================= */
+function mostrarMensaje(msg) { document.getElementById("message").textContent = msg; }
+
+function alternarSeleccionMapa(forceState) {
+  pickingDestination = typeof forceState === "boolean" ? forceState : !pickingDestination;
+  const btn = document.getElementById("pickButton");
+  const label = document.getElementById("mapLabel");
+  document.getElementById("map").classList.toggle("picking-cursor", pickingDestination);
+  btn.classList.toggle("active", pickingDestination);
+
+  if (pickingDestination) {
+    btn.textContent = "✖ CANCELAR SELECCIÓN EN EL MAPA";
+    label.textContent = "🎯 Haz clic en el mapa para fijar destino";
+    mostrarMensaje("Modo puntero activo: toca el lugar de destino.");
+  } else {
+    btn.textContent = "🎯 ELEGIR DESTINO EN EL MAPA (PUNTERO)";
+    label.textContent = "📍 Mapa de ubicaciones · Quito";
+  }
+}
+
+async function fijarDestinoDesdeMapa(lat, lng) {
+  let address = `Punto elegido en el mapa (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+  try {
+    const params = new URLSearchParams({ format:"jsonv2", lat, lon:lng, "accept-language":"es" });
+    const res = await fetch("https://nominatim.openstreetmap.org/reverse?" + params);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.display_name) address = data.display_name;
+    }
+  } catch {}
+  destinationPosition = { lat, lng, address };
+  document.getElementById("destination").value = address;
+  colocarMarcadorDestino(lat, lng, address, false);
+  await refrescarRutaYRecomendacion();
+  mostrarMensaje("✅ Destino fijado con el puntero en el mapa.");
+}
+
+function colocarMarcadorDestino(lat, lng, address, adjustView = true) {
+  if (!map) return;
+  if (destMarker) map.removeLayer(destMarker);
+  destMarker = L.marker([lat,lng]).addTo(map)
+    .bindPopup("<b>📍 DESTINO SELECCIONADO</b><br>" + escapar(address)).openPopup();
+  if (adjustView) {
+    if (currentPosition) map.fitBounds(L.latLngBounds([currentPosition.lat,currentPosition.lng],[lat,lng]),{padding:[50,50]});
+    else map.setView([lat,lng],16);
+  }
+}
+
+function dibujarCallesEnMapa(routeData, paradaDest) {
+  if (!map) return;
+  if (streetLine) map.removeLayer(streetLine);
+  if (stopMarker) map.removeLayer(stopMarker);
+  if (routeData?.coords?.length) streetLine = L.polyline(routeData.coords,{color:"#38bdf8",weight:4,dashArray:"6,6"}).addTo(map);
+  if (paradaDest) stopMarker = L.circleMarker([paradaDest.lat,paradaDest.lng],{radius:7,color:"#fff",weight:2,fillColor:"#f59e0b",fillOpacity:1})
+    .addTo(map).bindPopup("🚏 Referencia: " + escapar(paradaDest.nombre));
+}
+
+async function refrescarRutaYRecomendacion() {
+  if (!destinationPosition) return;
+  const origLat = currentPosition ? currentPosition.lat : -0.2295;
+  const origLng = currentPosition ? currentPosition.lng : -78.5243;
+  lastStreetRoute = await calcularRutaCalles(origLat, origLng, destinationPosition.lat, destinationPosition.lng);
+  dibujarCallesEnMapa(lastStreetRoute, paradaMasCercana(destinationPosition.lat, destinationPosition.lng));
+  mostrarResultados();
+  actualizarRecomendacion();
+}
+
+/* ================= GPS ================= */
+function activarGPS() {
+  if (!navigator.geolocation) return mostrarMensaje("Tu navegador no admite geolocalización.");
+  if (gpsWatch !== null) navigator.geolocation.clearWatch(gpsWatch);
+  document.getElementById("gpsStatus").textContent = "Buscando ubicación GPS...";
+
+  gpsWatch = navigator.geolocation.watchPosition(async pos => {
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    currentPosition = { lat, lng, accuracy };
+
+    if (map) {
+      if (!userMarker) userMarker = L.circleMarker([lat,lng],{radius:9,color:"#fff",weight:2,fillColor:"#22c55e",fillOpacity:1})
+        .addTo(map).bindPopup("📍 Mi ubicación actual");
+      else userMarker.setLatLng([lat,lng]);
+    }
+
+    document.getElementById("gpsStatus").textContent = `🟢 GPS activo · Precisión aproximada: ${Math.round(accuracy)} m`;
+
+    const moved = !lastAddrPos || distanciaKm(lastAddrPos.lat,lastAddrPos.lng,lat,lng) > 0.04;
+    if (moved || Date.now() - lastAddrTime > 30000) {
+      lastAddrPos = { lat, lng };
+      lastAddrTime = Date.now();
+      await geocodificarInverso(lat, lng);
+    }
+    if (destinationPosition) await refrescarRutaYRecomendacion();
+  }, err => {
+    document.getElementById("gpsStatus").textContent = "🔴 GPS no disponible";
+    mostrarMensaje("Error GPS: " + err.message);
+  }, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
+}
+
+function detenerGPS() {
+  if (gpsWatch !== null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
+  document.getElementById("gpsStatus").textContent = "GPS detenido";
+  mostrarMensaje("Seguimiento GPS detenido. Tu último marcador permanece en el mapa.");
+}
+
+async function geocodificarInverso(lat, lng) {
+  try {
+    const params = new URLSearchParams({ format:"jsonv2", lat, lon:lng, "accept-language":"es" });
+    const res = await fetch("https://nominatim.openstreetmap.org/reverse?" + params);
+    if (!res.ok) throw new Error("Error");
+    const data = await res.json();
+    const addr = data.display_name || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    document.getElementById("currentAddress").innerHTML =
+      `<b>Dirección aproximada:</b><br>${escapar(addr)}<br><br><b>Coordenadas:</b><br>${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    const origin = document.getElementById("origin");
+    if (!origin.value.trim()) origin.value = addr;
+  } catch {
+    document.getElementById("currentAddress").textContent = `Coordenadas GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  }
+}
+
+/* ================= BÚSQUEDA ================= */
+async function buscarDestino() {
+  const input = document.getElementById("destination");
+  const button = document.getElementById("manualButton");
+  const destText = input.value.trim();
+
+  if (!destText) { mostrarMensaje("⚠️ Escribe el destino o usa el puntero del mapa."); input.focus(); return; }
+
+  button.disabled = true;
+  button.textContent = "⏳ BUSCANDO DESTINO...";
+  mostrarMensaje("Consultando OpenStreetMap...");
+
+  try {
+    let list = [];
+    for (const consulta of [destText, destText + ", Quito, Ecuador"]) {
+      const params = new URLSearchParams({ format:"jsonv2", q:consulta, limit:"5", addressdetails:"1", countrycodes:"ec", "accept-language":"es" });
+      const res = await fetch("https://nominatim.openstreetmap.org/search?" + params);
+      if (!res.ok) throw new Error("El servicio de búsqueda no respondió.");
+      list = await res.json();
+      if (list.length) break;
+    }
+
+    if (!list.length) { mostrarMensaje("❌ No encontramos ese lugar. Prueba otra dirección o elige en el mapa."); return; }
+
+    const r = list[0];
+    const destLat = parseFloat(r.lat), destLng = parseFloat(r.lon);
+    if (!Number.isFinite(destLat) || !Number.isFinite(destLng)) throw new Error("Coordenadas inválidas.");
+
+    destinationPosition = { lat:destLat, lng:destLng, address:r.display_name };
+    colocarMarcadorDestino(destLat, destLng, r.display_name, true);
+    await refrescarRutaYRecomendacion();
+    mostrarMensaje("✅ Destino encontrado y marcado.");
+  } catch (error) {
+    mostrarMensaje("❌ Error al buscar: " + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "🔎 BUSCAR DESTINO Y COORDENADAS";
+  }
+}
+
+document.getElementById("destination").addEventListener("keydown", e => { if (e.key === "Enter") buscarDestino(); });
+
+function mostrarResultados() {
+  if (!destinationPosition) return;
+  const { lat, lng, address } = destinationPosition;
+  let origenInfo = "Origen pendiente de seleccionar.";
+  let distanciaHtml = "";
+
+  if (currentPosition) {
+    const km = lastStreetRoute ? lastStreetRoute.km : distanciaKm(currentPosition.lat, currentPosition.lng, lat, lng);
+    distanciaHtml = `<br><b>Distancia vial aprox. desde GPS:</b> ${km.toFixed(2)} km`;
+    origenInfo = `<b>Origen GPS:</b><br>${currentPosition.lat.toFixed(6)}, ${currentPosition.lng.toFixed(6)}<br><span style="color:#22c55e">GPS en tiempo real activo</span>`;
+  } else {
+    const origen = document.getElementById("origin").value.trim();
+    if (origen) origenInfo = `<b>Origen manual:</b><br>${escapar(origen)}`;
+  }
+
+  document.getElementById("results").innerHTML = `
+    <div class="route-card"><h4>🟢 Punto de origen</h4><div class="route-meta">${origenInfo}</div></div>
+    <div class="route-card"><h4>🔴 Punto de destino</h4>
+      <div class="route-meta"><b>Dirección:</b><br>${escapar(address)}${distanciaHtml}</div>
+      <div class="coordinates"><b>Latitud:</b> ${lat.toFixed(6)}<br><b>Longitud:</b> ${lng.toFixed(6)}<br><br>
+        <b>Coordenadas:</b><br>${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
+      <button class="btn-secondary" style="width:100%;margin-top:10px" onclick="copiarCoordenadas()">📋 COPIAR COORDENADAS</button>
+    </div>`;
+}
+
+function crearUrlGoogleMaps() {
+  if (!destinationPosition) return null;
+  const dest = `${destinationPosition.lat},${destinationPosition.lng}`;
+  let origin;
+  if (currentPosition) origin = `${currentPosition.lat},${currentPosition.lng}`;
+  else {
+    const t = document.getElementById("origin").value.trim();
+    if (!t) return null;
+    origin = t + ", Quito, Ecuador";
+  }
+  return "https://www.google.com/maps/dir/?api=1&origin=" + encodeURIComponent(origin) + "&destination=" + encodeURIComponent(dest) + "&travelmode=transit";
+}
+
+function abrirGoogleMaps() {
+  if (!destinationPosition) return mostrarMensaje("Primero selecciona un destino.");
+  const url = crearUrlGoogleMaps();
+  if (!url) return mostrarMensaje("Activa el GPS o escribe un origen.");
+  window.open(url, "_blank", "noopener");
+}
+
+async function copiarCoordenadas() {
+  if (!destinationPosition) return;
+  try {
+    await navigator.clipboard.writeText(`${destinationPosition.lat.toFixed(6)}, ${destinationPosition.lng.toFixed(6)}`);
+    mostrarMensaje("✅ Coordenadas copiadas.");
+  } catch { mostrarMensaje("No se pudieron copiar las coordenadas."); }
+}
+
+function distanciaKm(lat1, lon1, lat2, lon2) {
+  const R = 6371, dLat = (lat2-lat1)*Math.PI/180, dLon = (lon2-lon1)*Math.PI/180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return 2*R*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function escapar(v) {
+  return String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
+}
+
+/* ================= ARRANQUE ================= */
+cargarContactos();
+actualizarReloj();
+</script>
+
+</body>
+</html>
